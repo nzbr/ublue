@@ -49,7 +49,7 @@ export class CosmicLayer extends GenericLayer {
         sed -i 's/vt = "1"/vt = "next"/' /etc/greetd/cosmic-greeter.toml
 
         install -m755 start-cosmic-after-greeter /usr/libexec/start-cosmic-after-greeter
-        grep -Fx 'Exec=/usr/bin/start-cosmic' /usr/share/wayland-sessions/cosmic.desktop # Check that the line is still there as-is. If not, this might need to be updated.
-        sed -i 's|^Exec=/usr/bin/start-cosmic$|Exec=/usr/libexec/start-cosmic-after-greeter|' /usr/share/wayland-sessions/cosmic.desktop
+        grep -Ex 'Exec=(/usr/bin/)?start-cosmic' /usr/share/wayland-sessions/cosmic.desktop # Check that the line is still there as-is. If not, this might need to be updated.
+        sed -Ei 's|^Exec=(/usr/bin/)?start-cosmic$|Exec=/usr/libexec/start-cosmic-after-greeter|' /usr/share/wayland-sessions/cosmic.desktop
     `;
 }
