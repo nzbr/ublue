@@ -35,16 +35,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@v9
+
+      - name: Activate Nix environment
+        uses: lukas-mertens/switch-into-nix-shell@v1.0.0
+
+      - name: Unlock secrets
+        env:
+          AGE_KEY: ${{ secrets.AGE_KEY }}
+        run: |
+          umask 077
+          for file in secrets/*.age; do
+            printf '%s\n' "$AGE_KEY" | age -d -i - -o "${file%.age}" "$file"
+          done
+
       - name: Set up dagger engine
         id: engine
         uses: ./.github/actions/dagger-engine
         with:
-          age-key: ${{ secrets.AGE_KEY }}
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
-          s3-endpoint: ${{ secrets.S3_ENDPOINT }}
-          s3-bucket: ${{ secrets.S3_BUCKET }}
+          upload-cache: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run Dagger Build
         uses: dagger/dagger-for-github@v8.4.1
@@ -73,57 +83,6 @@ jobs:
           jq -e 'type == "array" and length > 0' <<<"$images" > /dev/null
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
-      # The cache is only consistent once the engine has flushed and exited, and the push
-      # jobs restore it from S3 rather than from this runner.
-      - name: Stop Dagger Engine
-        if: always()
-        run: docker stop dagger-engine -t 300
-
-      # Only from main: Don't let PR branches overwrite the cache for everything else
-      - name: Save Dagger Engine Cache
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        run: |
-          if [ ! -d /var/lib/dagger ]; then
-            echo "::error::/var/lib/dagger does not exist, nothing to save"
-            exit 1
-          fi
-
-          # zstd gets 3.5x on snapshots and 1.008x on content, so the ratio of the two
-          # is what decides how big the upload is. One walk, reported in MB.
-          sudo du -sch /var/lib/dagger/worker/content /var/lib/dagger/worker/snapshots
-
-          # The parts of an upload that never completed are billed like stored data, and
-          # cancel-in-progress interrupts this step from time to time. Nothing else writes
-          # this key while this run holds the concurrency group, so whatever is still open
-          # here was left behind by an earlier run.
-          if ! uploads=$(aws s3api list-multipart-uploads --bucket "$S3_BUCKET" --prefix "$KEY" --query 'Uploads[].UploadId' --output text 2>&1); then
-            echo "::warning::Cannot list multipart uploads of s3://$S3_BUCKET/$KEY: $uploads"
-            uploads=""
-          fi
-          if [ "$uploads" = "None" ]; then
-            uploads=""
-          fi
-          for id in $uploads; do
-            echo "Aborting leftover multipart upload $id"
-            aws s3api abort-multipart-upload --bucket "$S3_BUCKET" --key "$KEY" --upload-id "$id"
-          done
-
-          # The upload length is unknown up front, so every part is buffered in memory:
-          # this caps that at concurrency * chunksize.
-          aws configure set default.s3.max_concurrent_requests 16
-          aws configure set default.s3.multipart_chunksize 64MB
-
-          sudo tar -c --numeric-owner --xattrs --xattrs-include='*' --sparse -C /var/lib/dagger . \
-            | zstd -T0 \
-            | aws s3 cp - "s3://$S3_BUCKET/$KEY" --only-show-errors
-
-          # `aws s3 cp` can report a transfer error and still exit 0, so the upload is
-          # only confirmed by reading the object back. Assigned rather than inlined
-          # into echo, which would discard the exit status.
-          size=$(aws s3api head-object --bucket "$S3_BUCKET" --key "$KEY" --query ContentLength --output text)
-          echo "Uploaded $(numfmt --to=iec-i --suffix=B --format='%.1f' "$size") to s3://$S3_BUCKET/$KEY"
-
   push:
     name: Push ${{ matrix.image }}
     if: github.ref == 'refs/heads/main'
@@ -138,18 +97,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # Restores the archive the build job just uploaded, so building the image below is
-      # a cache hit and only the rechunk actually runs here.
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@v9
+
+      - name: Activate Nix environment
+        uses: lukas-mertens/switch-into-nix-shell@v1.0.0
+
+      - name: Unlock secrets
+        env:
+          AGE_KEY: ${{ secrets.AGE_KEY }}
+        run: |
+          umask 077
+          for file in secrets/*.age; do
+            printf '%s\n' "$AGE_KEY" | age -d -i - -o "${file%.age}" "$file"
+          done
+
       - name: Set up dagger engine
         id: engine
         uses: ./.github/actions/dagger-engine
-        with:
-          age-key: ${{ secrets.AGE_KEY }}
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
-          s3-endpoint: ${{ secrets.S3_ENDPOINT }}
-          s3-bucket: ${{ secrets.S3_BUCKET }}
 
       - name: Run Dagger Push
         uses: dagger/dagger-for-github@v8.4.1

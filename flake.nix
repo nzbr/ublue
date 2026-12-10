@@ -24,7 +24,7 @@
       perSystem = { pkgs, system, ... }: {
         shell.packages = [
           pkgs.just
-          pkgs.awscli2
+          pkgs.restic
           pkgs.age
           pkgs.ragenix
           pkgs.zstd
