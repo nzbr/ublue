@@ -8,6 +8,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    agenix = {
+      url = "github:ryantm/agenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     dagger = {
       url = "github:dagger/nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -26,7 +31,7 @@
           pkgs.just
           pkgs.restic
           pkgs.age
-          pkgs.ragenix
+          inputs.agenix.packages.${system}.default
           pkgs.zstd
 
           inputs.dagger.packages.${system}.dagger
