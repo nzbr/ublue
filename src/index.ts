@@ -120,6 +120,7 @@ export class Ublue {
             .container()
             .from("cgr.dev/chainguard/cosign:latest");
         cosignContainer = cosignContainer
+            .withEnvVariable("COSIGN_PASSWORD", "")
             .withExec(
                 [
                     "cosign",

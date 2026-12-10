@@ -25,7 +25,7 @@
         shell.packages = [
           pkgs.just
           pkgs.awscli2
-          pkgs.rage
+          pkgs.age
           pkgs.ragenix
           pkgs.zstd
 
